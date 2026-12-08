@@ -1,0 +1,83 @@
+services:
+  scheduler:
+    environment:
+      MONGO_URI: mongodb://admin:adminpassword@mongodb:27017/?authSource=admin
+      MONGO_DB: currency_etl
+      MONGO_COLLECTION: daily_exchange_rates
+      FRANKFURTER_BASE_CURRENCY: EUR
+      FRANKFURTER_QUOTE_CURRENCIES: USD,GBP,JPY
+    networks:
+      - airflow
+      - currency_etl_net
+
+  mongodb:
+    image: mongo:7.0
+    container_name: airflow_mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: adminpassword
+      MONGO_INITDB_DATABASE: currency_etl
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    networks:
+      - airflow
+      - currency_etl_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--username", "admin", "--password", "adminpassword", "--authenticationDatabase", "admin", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    labels:
+      com.etl.project: "airflow-currency-etl"
+      com.etl.service: "mongodb"
+      com.etl.role: "primary-database"
+      com.etl.networking: "airflow,currency_etl_net"
+      com.etl.storage: "persistent-volume:mongodb_data,mongodb_config"
+
+  mongo-express:
+    image: mongo-express:1.0.2-20-alpine3.19
+    container_name: airflow_mongo_express
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: adminpassword
+      ME_CONFIG_MONGODB_URL: mongodb://admin:adminpassword@mongodb:27017/
+      ME_CONFIG_BASICAUTH: "false"
+    networks:
+      - airflow
+      - currency_etl_net
+    labels:
+      com.etl.project: "airflow-currency-etl"
+      com.etl.service: "mongo-express"
+      com.etl.role: "web-admin-ui"
+      com.etl.networking: "airflow,currency_etl_net"
+      com.etl.storage: "stateless-ui"
+
+volumes:
+  mongodb_data:
+    driver: local
+    labels:
+      com.etl.project: "airflow-currency-etl"
+      com.etl.storage: "mongodb-database-data"
+  mongodb_config:
+    driver: local
+    labels:
+      com.etl.project: "airflow-currency-etl"
+      com.etl.storage: "mongodb-database-config"
+
+networks:
+  currency_etl_net:
+    driver: bridge
+    labels:
+      com.etl.project: "airflow-currency-etl"
+      com.etl.networking: "dedicated-etl-bridge-network"
